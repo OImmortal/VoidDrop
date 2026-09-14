@@ -33,3 +33,5 @@ tmp/
 
 # Delve / depuração
 __debug_bin*
+
+.cursor/
