@@ -1,3 +1,7 @@
+// Package view desenha o terminal do VoidDrop.
+//
+// Cores em theme.go. Painéis, dica e status em ui.go.
+// As funções Recive* preservam o fluxo que o serviço já chama.
 package view
 
 import (
@@ -6,31 +10,57 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
-	"time"
+	"strings"
 
-	"github.com/briandowns/spinner"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/fatih/color"
 )
 
-var logo string = `
+var logo = `
 ██╗   ██╗ ██████╗ ██╗██████╗ ██████╗ ██████╗  ██████╗ ██████╗ 
 ██║   ██║██╔═══██╗██║██╔══██╗██╔══██╗██╔══██╗██╔═══██╗██╔══██╗
 ██║   ██║██║   ██║██║██║  ██║██║  ██║██████╔╝██║   ██║██████╔╝
 ╚██╗ ██╔╝██║   ██║██║██║  ██║██║  ██║██╔══██╗██║   ██║██╔═══╝ 
  ╚████╔╝ ╚██████╔╝██║██████╔╝██████╔╝██║  ██║╚██████╔╝██║     
   ╚═══╝   ╚═════╝ ╚═╝╚═════╝ ╚═════╝ ╚═╝  ╚═╝ ╚═════╝ ╚═╝     
-                                                              
 `
 
 func ShowLogo() {
-	style := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("#fab636")).
-		Bold(true)
-
-	fmt.Println(style.Render(logo))
+	uiMu.Lock()
+	defer uiMu.Unlock()
+	fmt.Print(renderLogo(terminalSize()))
 }
 
+func renderLogo(columns int) string {
+	scheme := CurrentScheme()
+	art := logoArt()
+	styled := lipgloss.NewStyle().Foreground(scheme.Title).Bold(true).Render(art)
+
+	artWidth := 0
+	for _, line := range strings.Split(styled, "\n") {
+		if width := lipgloss.Width(line); width > artWidth {
+			artWidth = width
+		}
+	}
+
+	var b strings.Builder
+	if columns >= artWidth && artWidth > 0 {
+		b.WriteString(styled)
+	} else {
+		b.WriteString(lipgloss.NewStyle().Foreground(scheme.Title).Bold(true).Render("VOIDDROP"))
+	}
+	b.WriteByte('\n')
+	b.WriteString(lipgloss.NewStyle().Foreground(scheme.Label).Render("transferência ponto a ponto"))
+	b.WriteByte('\n')
+	return b.String()
+}
+
+func logoArt() string {
+	lines := strings.Split(strings.Trim(logo, "\n"), "\n")
+	for i, line := range lines {
+		lines[i] = strings.TrimRight(line, " ")
+	}
+	return strings.Join(lines, "\n")
+}
 
 func ClearTerminal() {
 	var cmd *exec.Cmd
@@ -42,43 +72,57 @@ func ClearTerminal() {
 	}
 
 	cmd.Stdout = os.Stdout
-	cmd.Run()
+	_ = cmd.Run()
 }
 
-var loading *spinner.Spinner
-
 func ReciveCreateAction(response models.Request) {
-	color.Green("┌──────────────────────────────────────────────┐")
-	color.Green("│ Sala criada com sucesso!                     │")
-	color.Green("├──────────────────────────────────────────────┤")
-	color.Green("│ Código da sala: %s              │", response.Room)
-	color.Green("└──────────────────────────────────────────────┘")
+	rows := []Line{
+		{Value: "Passe esse código para quem vai receber o arquivo."},
+	}
+	if response.Room == "" {
+		rows = append([]Line{{Value: "O servidor ainda não devolveu o código da sala."}}, rows...)
+	} else {
+		rows = append([]Line{{Label: "Código", Value: response.Room, Badge: true}}, rows...)
+	}
 
-	loading = spinner.New(spinner.CharSets[40], 100*time.Millisecond)
-	loading.Suffix = " Aguardando outro participante entrar na sala..."
-	loading.Color("cyan")
-	loading.Start()
+	Show(ToneAccent, "Sala criada", rows...)
+	Hint("Enter encerra a sessão.")
+	StartStatus("Aguardando o outro participante entrar na sala")
 }
 
 func ReciveJoinAction(response models.Request, typeUser int) {
+	_ = response
+	_ = typeUser
 
-	if (loading != nil) {
-		loading.Stop()
-	} 
-	
+	StopStatus()
 	ClearTerminal()
-
 	ShowLogo()
 
-	color.Green("┌──────────────────────────────────────────────┐")
-	color.Green("│           Sala encontrada com sucesso!       │")
-	color.Green("├──────────────────────────────────────────────┤")
-	color.Green("│      Conexão entre os usuários realizada!    │")
-	color.Green("└──────────────────────────────────────────────┘")
+	Show(ToneAccent, "Sala encontrada",
+		Line{Value: "Os dois lados já estão na mesma sala."},
+		Line{Value: "A ligação direta entre as máquinas começa agora."},
+	)
+	Hint("Enter encerra a sessão.")
+	StartStatus("Estabelecendo a ligação direta entre as máquinas")
+}
 
-	loading = spinner.New(spinner.CharSets[40], 100*time.Millisecond)
-	loading.Suffix = " Estabelecendo conexão máquina a máquina..."
-	loading.Color("yellow")
-	loading.Start()
-
+// ShowLinkState traduz o estado WebRTC para o painel. Estados intermediários
+// só atualizam a linha de espera.
+func ShowLinkState(state string) {
+	switch state {
+	case "connecting":
+		StartStatus("Negociando a rota direta entre as máquinas")
+	case "connected":
+		Show(ToneAccent, "Ligação direta",
+			Line{Value: "As duas máquinas estão conectadas ponto a ponto."},
+		)
+	case "failed":
+		Show(ToneAlert, "Conexão falhou",
+			Line{Value: "Não foi possível manter a ligação entre as máquinas."},
+		)
+	case "closed":
+		Show(ToneAlert, "Conexão encerrada",
+			Line{Value: "A ligação entre as máquinas foi encerrada."},
+		)
+	}
 }

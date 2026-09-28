@@ -8,7 +8,6 @@ import (
 	view "VoidDrop_V1/View"
 	"fmt"
 
-	"github.com/fatih/color"
 	"github.com/spf13/cobra"
 )
 
@@ -16,8 +15,8 @@ import (
 var reciveCmd = &cobra.Command{
 	Use:   "recive",
 	Short: "Utilizado para receber o arquivo",
-	Long: ``,
-	Run: executeRecive,
+	Long:  ``,
+	Run:   executeRecive,
 }
 
 var (
@@ -29,20 +28,16 @@ func init() {
 	reciveCmd.Flags().StringVarP(&codeRoom, "room", "r", "", "Informar codigo da sala criada")
 }
 
-
-
 func executeRecive(cmd *cobra.Command, args []string) {
 	view.ClearTerminal()
 	view.ShowLogo()
 
-
-	if (codeRoom == "") {
-		color.Red("┌──────────────────────────────────────────────┐")
-		color.Red("│   Você deve informar um código da sala!       │")
-		color.Red("├──────────────────────────────────────────────┤")
-		color.Red("│ Use o parâmetro '-r <codigo>' para informar.  │")
-		color.Red("└──────────────────────────────────────────────┘")
-		return 
+	if codeRoom == "" {
+		view.Show(view.ToneAlert, "Código obrigatório",
+			view.Line{Value: "Informe a sala com -r <codigo>."},
+			view.Line{Value: "Exemplo: voiddrop recive -r AB12"},
+		)
+		return
 	}
 
 	connection := service.WebSocketConnection{}

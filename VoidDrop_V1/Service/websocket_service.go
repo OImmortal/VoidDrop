@@ -12,15 +12,14 @@ import (
 	"github.com/pion/webrtc/v3"
 )
 
-
 type WebSocketConnection struct {
 	websocketUrl url.URL
-	conn *websocket.Conn
-	err error
+	conn         *websocket.Conn
+	err          error
 }
 
 const (
-	Sender	= 0
+	Sender  = 0
 	Reciver = 1
 )
 
@@ -30,14 +29,14 @@ const (
 	Offer            = 2
 	Answer           = 3
 	IceCandidate     = 4
-	Close 			 = 5
+	Close            = 5
 )
 
 var (
-	config *webrtc.Configuration
+	config         *webrtc.Configuration
 	peerConnection *webrtc.PeerConnection
-	genericErro error
-	roomCodeVar *string
+	genericErro    error
+	roomCodeVar    *string
 )
 
 func (w *WebSocketConnection) Connect(host string, path string) {
@@ -70,10 +69,10 @@ func (w *WebSocketConnection) Connect(host string, path string) {
 		cadidateJson := c.ToJSON()
 
 		if roomCodeVar != nil {
-			
+
 			req := models.Request{
-				Action: IceCandidate,
-				Room: *roomCodeVar,
+				Action:       IceCandidate,
+				Room:         *roomCodeVar,
 				IceCandidate: cadidateJson,
 			}
 			w.sendMenssage(req)
@@ -82,13 +81,7 @@ func (w *WebSocketConnection) Connect(host string, path string) {
 	})
 
 	peerConnection.OnConnectionStateChange(func(s webrtc.PeerConnectionState) {
-		log.Printf("Estado da conexão WebRTC mudou para: %s\n", s.String())
-
-		if s == webrtc.PeerConnectionStateConnected {
-			log.Println("🚀 SUCESSO! AS MÁQUINAS ESTÃO CONECTADAS DIRETAMENTE (P2P)!")
-		} else if s == webrtc.PeerConnectionStateFailed || s == webrtc.PeerConnectionStateClosed {
-			log.Println("❌ A conexão falhou ou foi encerrada.")
-		}
+		view.ShowLinkState(s.String())
 	})
 
 }
@@ -121,7 +114,7 @@ func (w WebSocketConnection) Close() {
 		}
 
 		w.conn.SetReadDeadline(time.Now().Add(10 * time.Second))
-		
+
 		for {
 			_, _, err := w.conn.ReadMessage()
 			if err != nil {
@@ -143,10 +136,9 @@ func (w WebSocketConnection) sendMenssage(req models.Request) {
 	}
 }
 
-
 func (w WebSocketConnection) SendCreate() {
 	req := models.Request{
-		Action: Create,
+		Action:  Create,
 		Payload: webrtc.SessionDescription{},
 	}
 
@@ -157,8 +149,8 @@ func (w WebSocketConnection) SendJoin(codeRoom string) {
 	roomCodeVar = &codeRoom
 
 	req := models.Request{
-		Action: Join,
-		Room: codeRoom,
+		Action:  Join,
+		Room:    codeRoom,
 		Payload: webrtc.SessionDescription{},
 	}
 
@@ -174,8 +166,8 @@ func (w WebSocketConnection) SendOffer(codeRoom string) {
 		peerConnection.SetLocalDescription(offer)
 
 		req := models.Request{
-			Action: Offer,
-			Room: codeRoom,
+			Action:  Offer,
+			Room:    codeRoom,
 			Payload: offer,
 		}
 
@@ -192,8 +184,8 @@ func (w WebSocketConnection) SendAnswer(codeRoom string) {
 		peerConnection.SetLocalDescription(answer)
 
 		req := models.Request{
-			Action: Answer,
-			Room: codeRoom,
+			Action:  Answer,
+			Room:    codeRoom,
 			Payload: answer,
 		}
 
@@ -249,12 +241,9 @@ func (w WebSocketConnection) returnLogic(response models.Request, typeUser int) 
 
 	if response.Action == IceCandidate {
 		err := peerConnection.AddICECandidate(response.IceCandidate)
-        if err != nil {
+		if err != nil {
 			log.Println("Erro ao adicionar ICE Candidate remoto:", err)
-        }
+		}
 		// fmt.Println("Adicionando Ice")
 	}
 }
-
-
-
